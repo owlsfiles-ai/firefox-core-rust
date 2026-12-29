@@ -6,6 +6,8 @@ use std::env;
 use std::fs;
 use std::process::ExitCode;
 
+mod gui;
+
 pub const MAX_INPUT: usize = 2_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -463,7 +465,19 @@ fn browse(raw: &str) -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let cmd = args.first().map(|s| s.as_str()).unwrap_or("");
+    let gui_cfg = gui::Config {
+        name: "Firefox Core — متصفح فايرفوكس النواة",
+        id: "firefox-core-rust",
+        tracking_protection: true,
+        site_isolation: false,
+        version: "0.3.0",
+    };
     match cmd {
+        "" => return gui::run(gui_cfg, None),
+        "gui" => return gui::run(gui_cfg, args.get(1).cloned()),
+        c if c.starts_with("http://") || c.starts_with("https://") || c.contains('.') && !c.contains('/') => {
+            return gui::run(gui_cfg, Some(args[0].clone()));
+        }
         "url" if args.len() == 2 => match parse_url(&args[1]) {
             Ok(u) => {
                 let (clean, removed) = u.strip_tracking();
@@ -511,7 +525,7 @@ fn main() -> ExitCode {
             Err(e) => { eprintln!("js error: {e}"); ExitCode::FAILURE }
         },
         _ => {
-            eprintln!("firefox-core-rust 0.2.0 (seed, not a full browser)");
+            eprintln!("firefox-core-rust 0.3.0 (graphical browser; no args = GUI)");
             eprintln!("usage: firefox-core-rust browse <url> | js <expr> | url <url> | render <file.html> | links <file.html> <base-url>");
             ExitCode::FAILURE
         }

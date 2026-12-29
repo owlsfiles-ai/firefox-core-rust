@@ -1,11 +1,14 @@
 [package]
 name = "firefox-core-rust"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "Clean-room browser-core seed (URL policy, HTML extraction, history). Not a full browser."
+description = "Graphical browser shell in Rust (GTK3 + WebKitGTK engine): tabs, bookmarks, history, downloads, privacy."
 license = "MPL-2.0"
 
 [dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "gzip"] }
 scraper = "0.22"
 boa_engine = "0.21"
+gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
+javascriptcore-rs = "1.1"
