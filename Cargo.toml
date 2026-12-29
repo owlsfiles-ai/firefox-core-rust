@@ -1,0 +1,8 @@
+[package]
+name = "firefox-core-rust"
+version = "0.1.0"
+edition = "2021"
+description = "Clean-room browser-core seed (URL policy, HTML extraction, history). Not a full browser."
+license = "MPL-2.0"
+
+[dependencies]
