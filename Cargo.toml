@@ -1,8 +1,11 @@
 [package]
 name = "firefox-core-rust"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Clean-room browser-core seed (URL policy, HTML extraction, history). Not a full browser."
 license = "MPL-2.0"
 
 [dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "gzip"] }
+scraper = "0.22"
+boa_engine = "0.21"

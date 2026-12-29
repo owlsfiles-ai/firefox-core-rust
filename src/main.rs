@@ -403,6 +403,63 @@ fn read_capped(path: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "input is not valid UTF-8".to_string())
 }
 
+
+/// v0.2 on the shoulders of giants: real fetch (reqwest + system TLS),
+/// real DOM (scraper/html5ever, Servo lineage), real JS (Boa).
+/// Still no CSS layout, images, or window — a working text browser.
+fn run_js(code: &str) -> Result<String, String> {
+    let mut ctx = boa_engine::Context::default();
+    ctx.eval(boa_engine::Source::from_bytes(
+        "globalThis.__log=[];globalThis.console={log:(...a)=>__log.push(a.join(' '))};"))
+        .map_err(|e| e.to_string())?;
+    let v = ctx.eval(boa_engine::Source::from_bytes(code)).map_err(|e| e.to_string())?;
+    let log = ctx.eval(boa_engine::Source::from_bytes("__log.join('\n')"))
+        .map(|v| v.display().to_string()).unwrap_or_default();
+    let log = log.trim_matches('"').replace("\n", "\n");
+    Ok(if log.is_empty() { v.display().to_string() }
+       else { format!("{log}\n=> {}", v.display()) })
+}
+fn browse(raw: &str) -> Result<(), String> {
+    let u = parse_url(raw)?;
+    let url = u.serialize();
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("owlsfiles-browser-core/0.2")
+        .build().map_err(|e| e.to_string())?;
+    let resp = client.get(&url).send().map_err(|e| e.to_string())?;
+    let status = resp.status();
+    let final_url = resp.url().to_string();
+    let html = resp.text().map_err(|e| e.to_string())?;
+    if html.len() > MAX_INPUT * 4 { return Err("page exceeds size cap".into()); }
+    let doc = scraper::Html::parse_document(&html);
+    println!("{status} {final_url}");
+    if let Ok(sel) = scraper::Selector::parse("title") {
+        if let Some(t) = doc.select(&sel).next() {
+            println!("# {}", t.text().collect::<String>().trim());
+        }
+    }
+    println!("\n{}", render_text(&html));
+    let links = extract_links(&html, &u);
+    if !links.is_empty() {
+        println!("\nLinks:");
+        for (i, l) in links.iter().enumerate() {
+            match l { Ok(x) => println!("[{}] {}", i + 1, x.serialize()),
+                      Err(e) => println!("[{}] BLOCKED ({e})", i + 1) }
+        }
+    }
+    if let Ok(sel) = scraper::Selector::parse("script:not([src])") {
+        for (i, s) in doc.select(&sel).enumerate() {
+            let code: String = s.text().collect();
+            if code.trim().is_empty() { continue; }
+            match run_js(&code) {
+                Ok(out) => println!("\n[script {}] {out}", i + 1),
+                Err(e) => println!("\n[script {} error] {e}", i + 1),
+            }
+        }
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let cmd = args.first().map(|s| s.as_str()).unwrap_or("");
@@ -445,9 +502,17 @@ fn main() -> ExitCode {
                 Err(e) => { eprintln!("error: {e}"); ExitCode::FAILURE }
             }
         }
+        "browse" if args.len() == 2 => match browse(&args[1]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => { eprintln!("error: {e}"); ExitCode::FAILURE }
+        },
+        "js" if args.len() == 2 => match run_js(&args[1]) {
+            Ok(out) => { println!("{out}"); ExitCode::SUCCESS }
+            Err(e) => { eprintln!("js error: {e}"); ExitCode::FAILURE }
+        },
         _ => {
-            eprintln!("firefox-core-rust 0.1.0 (seed, not a full browser)");
-            eprintln!("usage: firefox-core-rust url <url> | render <file.html> | links <file.html> <base-url>");
+            eprintln!("firefox-core-rust 0.2.0 (seed, not a full browser)");
+            eprintln!("usage: firefox-core-rust browse <url> | js <expr> | url <url> | render <file.html> | links <file.html> <base-url>");
             ExitCode::FAILURE
         }
     }
